@@ -21,6 +21,29 @@
   - **How**: 実装上の特記事項がある場合のみ記述する。
 - 関連するissueがあればリンクする。
 
+## PRの変化を待つ
+
+- github.comのPRのレビュー、コメント、CI完了、マージなどを待つときは、`sleep`や定期実行でのポーリング、`gh pr checks --watch`、`gh run watch`より`gh event listen`を優先する。
+- Bashの`run_in_background`で起動し、終了通知を受けて続きを進める。既定では最初の1件で終了する。必ず`--timeout`を付ける（時間切れは終了コード8）。
+
+```sh
+gh event listen --resource https://github.com/OWNER/REPO/pull/NUMBER \
+  --event com.github.pull_request.review.submitted.v1,com.github.pull_request.check_suite.status.changed.v1 \
+  --timeout 30m
+```
+
+- `--event`に指定できる種類（前に`com.github.pull_request.`が付く）:
+  - `review.submitted.v1`: レビューの提出
+  - `comment.created.v1`: PRへのコメント（レビューコメントは含まない）
+  - `check_suite.status.changed.v1`: check suiteの完了
+  - `state.changed.v1`: マージ、クローズ、再オープン、Draftの切り替え
+  - `head.changed.v1`: headブランチの更新
+  - `merge_conflict.v1`: コンフリクトの発生
+- 接続前と切断中のイベントは届かない。stderrに`Listening for events.`が出た後にPRの現在の状態を読み、すでに条件を満たしていないか確かめる。
+- イベントは変化の合図として扱い、内容は`data.api_url`や`gh pr view`で読む。同じイベントが重複して届くことがある。
+- check suiteは1件ごとに通知される。CI全体の完了は、通知のたびに`gh pr checks`で判断し、残っていれば待ち直す。
+- コマンドがない（gh 2.105.0未満）、またはプレビューが無効で使えない場合は、`gh pr checks --watch`などの従来の方法で待つ。PRに紐づかない実行やGitHub Enterpriseも対象外。
+
 ## コミット前チェック
 
 - シークレット（APIキー、トークン等）が含まれていないことを確認する。
